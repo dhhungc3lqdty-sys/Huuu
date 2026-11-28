@@ -1,0 +1,17 @@
+{
+  "name": "quiz-cong-nghe-10",
+  "version": "1.0.0",
+  "description": "Tro choi trac nghiem thoi gian thuc Cong nghe 10 - Bai 8",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

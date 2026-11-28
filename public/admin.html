@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bảng Điều Khiển MC - Đấu Trường Công Nghệ 10</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #131b2e;
+      --border: #24324d;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --gold: #fbbf24;
+      --silver: #cbd5e1;
+      --bronze: #d97706;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { font-size: 1.35rem; color: var(--accent); letter-spacing: 0.5px; }
+    .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+
+    button {
+      padding: 11px 20px;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s, filter 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    button:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-start { background: linear-gradient(135deg, #16a34a, #22c55e); color: #fff; font-size: 1.05rem; }
+    .btn-next { background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; }
+    .btn-excel { background: linear-gradient(135deg, #0d9488, #14b8a6); color: #fff; }
+    .btn-reset { background: #334155; color: #e2e8f0; }
+
+    .main-area {
+      flex: 1;
+      max-width: 1280px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .login-box {
+      max-width: 420px;
+      margin: auto;
+      background: var(--panel);
+      padding: 32px;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+    .login-box input {
+      width: 100%;
+      padding: 14px;
+      margin: 16px 0;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: #fff;
+      font-size: 1.05rem;
+      text-align: center;
+    }
+
+    .lobby-grid {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 850px) { .lobby-grid { grid-template-columns: 1fr; } }
+    .qr-card, .players-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+    }
+    .qr-card { text-align: center; }
+    #qrcode {
+      background: #ffffff;
+      padding: 16px;
+      border-radius: 14px;
+      display: inline-block;
+      margin: 16px 0;
+    }
+    .join-url {
+      background: var(--bg);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 0.95rem;
+      color: var(--accent);
+      word-break: break-all;
+      border: 1px dashed var(--border);
+    }
+    .player-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+      max-height: 420px;
+      overflow-y: auto;
+    }
+    .chip {
+      background: #1e293b;
+      border: 1px solid #334155;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      animation: popIn 0.25s ease;
+    }
+    .dot-online { width: 9px; height: 9px; background: #22c55e; border-radius: 50%; }
+    .dot-offline { width: 9px; height: 9px; background: #64748b; border-radius: 50%; }
+    @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+    .question-stage { display: flex; flex-direction: column; gap: 24px; }
+    .stage-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel);
+      padding: 16px 24px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+    }
+    .timer-circle {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      background: #1e293b;
+      border: 5px solid #22c55e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.8rem;
+      font-weight: 800;
+      transition: border-color 0.3s, transform 0.2s;
+    }
+    .timer-circle.urgent { border-color: #ef4444; color: #ef4444; animation: shake 0.4s infinite; }
+    @keyframes shake { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+
+    .big-question {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 32px;
+      border-radius: 20px;
+      font-size: 1.75rem;
+      font-weight: 700;
+      text-align: center;
+      line-height: 1.45;
+    }
+    .admin-options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 700px) { .admin-options { grid-template-columns: 1fr; } }
+    .admin-opt {
+      padding: 22px 24px;
+      border-radius: 16px;
+      font-size: 1.25rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      color: #fff;
+    }
+    .admin-opt[data-idx="0"] { background: #dc2626; }
+    .admin-opt[data-idx="1"] { background: #2563eb; }
+    .admin-opt[data-idx="2"] { background: #d97706; }
+    .admin-opt[data-idx="3"] { background: #16a34a; }
+    .opt-badge {
+      background: rgba(0,0,0,0.28);
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.3rem;
+      flex-shrink: 0;
+    }
+
+    .correct-banner {
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid #22c55e;
+      color: #4ade80;
+      padding: 16px 24px;
+      border-radius: 14px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .leaderboard-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { padding: 14px 16px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    tr.rank-1 { background: rgba(251, 191, 36, 0.14); font-weight: 700; }
+    tr.rank-2 { background: rgba(203, 213, 225, 0.08); }
+    tr.rank-3 { background: rgba(217, 119, 6, 0.08); }
+    .rank-pill {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-weight: 800;
+      background: #334155;
+    }
+    .rank-1 .rank-pill { background: var(--gold); color: #090d16; }
+    .rank-2 .rank-pill { background: var(--silver); color: #090d16; }
+    .rank-3 .rank-pill { background: var(--bronze); color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="topbar" id="adminTopbar" style="display: none;">
+    <div class="brand">
+      <span style="font-size: 1.6rem;">📐</span>
+      <div>
+        <h1>ĐẤU TRƯỜNG CÔNG NGHỆ 10 • BÀI 8</h1>
+        <span id="statusLabel" style="font-size: 0.85rem; color: var(--muted);">Phòng chờ thí sinh</span>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn-start" id="btnStartGame">▶ Bắt đầu cuộc thi</button>
+      <button class="btn-next" id="btnNextQuestion" style="display: none;">⏭ Câu hỏi tiếp theo</button>
+      <button class="btn-excel" id="btnExportExcel" style="display: none;">📥 Tải kết quả Excel</button>
+      <button class="btn-reset" id="btnResetGame">🔄 Làm mới cuộc thi</button>
+    </div>
+  </div>
+
+  <div class="main-area">
+    <div id="viewLogin" class="login-box">
+      <h2 style="color: var(--accent); margin-bottom: 8px;">ĐĂNG NHẬP BAN TỔ CHỨC</h2>
+      <p style="color: var(--muted); font-size: 0.95rem;">Nhập mật khẩu quản trị để điều khiển cuộc thi (mặc định: <b>congnghe10</b>)</p>
+      <input type="password" id="adminPassword" placeholder="Nhập mật khẩu..." value="congnghe10" />
+      <button class="btn-next" id="btnAdminLogin" style="width: 100%; justify-content: center;">MỞ BẢNG ĐIỀU KHIỂN</button>
+    </div>
+
+    <div id="viewLobby" style="display: none;">
+      <div class="lobby-grid">
+        <div class="qr-card">
+          <h3 style="color: var(--accent);">QUÉT MÃ ĐỂ THAM GIA</h3>
+          <p style="color: var(--muted); font-size: 0.9rem; margin-top: 4px;">Mở camera điện thoại quét mã QR bên dưới</p>
+          <div id="qrcode"></div>
+          <div class="join-url" id="publicUrlText"></div>
+        </div>
+        <div class="players-card">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h3>Thí sinh đã vào phòng (<span id="playerCount">0</span>)</h3>
+            <span style="color: #22c55e; font-size: 0.9rem; font-weight: 600;">● Sẵn sàng nhận tín hiệu</span>
+          </div>
+          <div class="player-chips" id="playerChips"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="viewQuestion" class="question-stage" style="display: none;">
+      <div class="stage-header">
+        <div>
+          <span id="stageQNum" style="font-size: 1.2rem; font-weight: 800; color: var(--accent);">CÂU HỎI 1 / 10</span>
+          <p id="answerProgress" style="color: var(--muted); margin-top: 4px;">Đã trả lời: 0 / 0 thí sinh</p>
+        </div>
+        <div class="timer-circle" id="adminTimerCircle">20</div>
+      </div>
+      <div class="big-question" id="adminQuestionText">Nội dung câu hỏi</div>
+      <div class="admin-options" id="adminOptionsGrid"></div>
+    </div>
+
+    <div id="viewLeaderboard" style="display: none;">
+      <div class="correct-banner" id="correctBanner">Đáp án đúng: A</div>
+      <div class="leaderboard-card">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h2 id="lbTitle" style="color: var(--gold);">🏆 BẢNG XẾP HẠNG TẠM THỜI</h2>
+          <span style="color: var(--muted); font-size: 0.9rem;">Xếp hạng theo Điểm cao nhất & Tổng thời gian trả lời đúng nhanh nhất</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 110px;">Thứ hạng</th>
+              <th>Họ và tên thí sinh</th>
+              <th style="width: 140px;">Tổng điểm</th>
+              <th style="width: 180px;">Tổng thời gian đúng</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    const LABELS = ['A', 'B', 'C', 'D'];
+    let adminTimerInterval = null;
+    let latestLeaderboard = [];
+    let totalQuestionsCount = 10;
+
+    class CountdownAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.tickInterval = null;
+      }
+      init() {
+        if (!this.ctx) {
+          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+      playTone(freq, duration, type = 'sine', volume = 0.25) {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+      }
+      start20sCountdown() {
+        this.stop();
+        this.init();
+        let sec = 20;
+        this.playTone(520, 0.12, 'triangle', 0.25);
+
+        this.tickInterval = setInterval(() => {
+          sec--;
+          if (sec > 5) {
+            this.playTone(sec % 2 === 0 ? 520 : 440, 0.1, 'triangle', 0.22);
+          } else if (sec > 0) {
+            this.playTone(780, 0.14, 'sawtooth', 0.3);
+            setTimeout(() => this.playTone(880, 0.1, 'sine', 0.2), 250);
+          } else {
+            this.playTone(330, 0.55, 'triangle', 0.4);
+            this.stop();
+          }
+        }, 1000);
+      }
+      stop() {
+        if (this.tickInterval) {
+          clearInterval(this.tickInterval);
+          this.tickInterval = null;
+        }
+      }
+    }
+    const audioEngine = new CountdownAudioEngine();
+
+    function switchView(viewId) {
+      ['viewLogin', 'viewLobby', 'viewQuestion', 'viewLeaderboard'].forEach((id) => {
+        document.getElementById(id).style.display = id === viewId ? 'block' : 'none';
+      });
+    }
+
+    function generateJoinQR() {
+      const joinUrl = window.location.origin + '/';
+      document.getElementById('publicUrlText').textContent = joinUrl;
+      const qrContainer = document.getElementById('qrcode');
+      qrContainer.innerHTML = '';
+      new QRCode(qrContainer, {
+        text: joinUrl,
+        width: 220,
+        height: 220,
+        colorDark: '#090d16',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H
+      });
+    }
+
+    document.getElementById('btnAdminLogin').addEventListener('click', () => {
+      audioEngine.init();
+      const password = document.getElementById('adminPassword').value;
+      socket.emit('admin:auth', { password });
+    });
+
+    socket.on('admin:auth_error', ({ message }) => alert(message));
+
+    socket.on('admin:init_state', (state) => {
+      document.getElementById('adminTopbar').style.display = 'flex';
+      totalQuestionsCount = state.totalQuestions;
+      latestLeaderboard = state.leaderboard || [];
+      generateJoinQR();
+      renderPlayersList(state.players || []);
+
+      if (state.status === 'WAITING') {
+        switchView('viewLobby');
+        document.getElementById('btnStartGame').style.display = 'inline-flex';
+        document.getElementById('btnNextQuestion').style.display = 'none';
+        document.getElementById('btnExportExcel').style.display = 'none';
+        document.getElementById('statusLabel').textContent = 'Phòng chờ thí sinh';
+      } else if (state.status === 'LEADERBOARD' || state.status === 'ENDED') {
+        switchView('viewLeaderboard');
+        renderLeaderboardTable(state.leaderboard, state.status === 'ENDED');
+      }
+    });
+
+    socket.on('admin:players_update', ({ players }) => {
+      renderPlayersList(players);
+    });
+
+    function renderPlayersList(players) {
+      document.getElementById('playerCount').textContent = players.length;
+      const container = document.getElementById('playerChips');
+      container.innerHTML = '';
+      players.forEach((p) => {
+        const div = document.createElement('div');
+        div.className = 'chip';
+        div.innerHTML = `<span class="${p.connected ? 'dot-online' : 'dot-offline'}"></span><span>${p.name}</span>`;
+        container.appendChild(div);
+      });
+    }
+
+    document.getElementById('btnStartGame').addEventListener('click', () => {
+      audioEngine.init();
+      socket.emit('admin:next_question');
+    });
+
+    document.getElementById('btnNextQuestion').addEventListener('click', () => {
+      audioEngine.init();
+      socket.emit('admin:next_question');
+    });
+
+    document.getElementById('btnResetGame').addEventListener('click', () => {
+      if (confirm('Bạn có chắc muốn làm mới toàn bộ điểm số để bắt đầu lượt thi mới không?')) {
+        audioEngine.stop();
+        socket.emit('admin:reset_game');
+      }
+    });
+
+    socket.on('game:question', (data) => {
+      switchView('viewQuestion');
+      document.getElementById('btnStartGame').style.display = 'none';
+      document.getElementById('btnNextQuestion').style.display = 'none';
+      document.getElementById('statusLabel').textContent = `Đang thi: Câu ${data.questionIndex + 1}/${data.totalQuestions}`;
+
+      document.getElementById('stageQNum').textContent = `CÂU HỎI ${data.questionIndex + 1} / ${data.totalQuestions}`;
+      document.getElementById('adminQuestionText').textContent = data.text;
+      document.getElementById('answerProgress').textContent = 'Đang chờ thí sinh trả lời...';
+
+      const grid = document.getElementById('adminOptionsGrid');
+      grid.innerHTML = '';
+      data.options.forEach((opt, idx) => {
+        const div = document.createElement('div');
+        div.className = 'admin-opt';
+        div.dataset.idx = idx;
+        div.innerHTML = `<span class="opt-badge">${LABELS[idx]}</span><span>${opt}</span>`;
+        grid.appendChild(div);
+      });
+
+      audioEngine.start20sCountdown();
+      startAdminTimer(data.durationMs);
+    });
+
+    function startAdminTimer(durationMs) {
+      if (adminTimerInterval) clearInterval(adminTimerInterval);
+      const endTime = Date.now() + durationMs;
+      const circle = document.getElementById('adminTimerCircle');
+      circle.classList.remove('urgent');
+
+      adminTimerInterval = setInterval(() => {
+        const secLeft = Math.ceil(Math.max(0, endTime - Date.now()) / 1000);
+        circle.textContent = secLeft;
+        if (secLeft <= 5 && secLeft > 0) circle.classList.add('urgent');
+        if (secLeft <= 0) clearInterval(adminTimerInterval);
+      }, 200);
+    }
+
+    socket.on('admin:answer_progress', ({ answeredCount, totalConnected }) => {
+      document.getElementById('answerProgress').textContent = `Đã trả lời: ${answeredCount} / ${totalConnected} thí sinh`;
+    });
+
+    socket.on('game:round_result', (data) => {
+      if (adminTimerInterval) clearInterval(adminTimerInterval);
+      audioEngine.stop();
+      latestLeaderboard = data.leaderboard;
+
+      switchView('viewLeaderboard');
+      document.getElementById('correctBanner').textContent =
+        `✅ Đáp án đúng Câu ${data.questionIndex + 1}: ${LABELS[data.correctIndex]}. ${data.correctText}`;
+
+      const isEnded = data.status === 'ENDED';
+      renderLeaderboardTable(data.leaderboard, isEnded);
+
+      document.getElementById('btnExportExcel').style.display = 'inline-flex';
+      if (isEnded) {
+        document.getElementById('btnNextQuestion').style.display = 'none';
+        document.getElementById('statusLabel').textContent = 'Cuộc thi đã kết thúc';
+      } else {
+        document.getElementById('btnNextQuestion').style.display = 'inline-flex';
+        document.getElementById('statusLabel').textContent = `Kết thúc Câu ${data.questionIndex + 1}/${data.totalQuestions}`;
+      }
+    });
+
+    function renderLeaderboardTable(leaderboard, isEnded) {
+      document.getElementById('lbTitle').textContent = isEnded
+        ? '🏆 BẢNG VINH DANH CHUNG CUỘC (QUÁN QUÂN)'
+        : '📊 BẢNG XẾP HẠNG TẠM THỜI';
+
+      const tbody = document.getElementById('leaderboardBody');
+      tbody.innerHTML = '';
+
+      if (!leaderboard || leaderboard.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color: var(--muted);">Chưa có dữ liệu thí sinh</td></tr>';
+        return;
+      }
+
+      leaderboard.forEach((item) => {
+        const tr = document.createElement('tr');
+        if (item.rank <= 3) tr.className = `rank-${item.rank}`;
+        const medal = item.rank === 1 ? '🥇 ' : item.rank === 2 ? '🥈 ' : item.rank === 3 ? '🥉 ' : '';
+
+        tr.innerHTML = `
+          <td><span class="rank-pill">${medal}#${item.rank}</span></td>
+          <td style="font-size: 1.1rem;">${item.name}</td>
+          <td style="font-size: 1.15rem; font-weight: 800; color: #38bdf8;">${item.totalScore} điểm</td>
+          <td style="font-family: monospace; font-size: 1.05rem;">${(item.totalTimeMs / 1000).toFixed(3)} giây (${item.totalTimeMs} ms)</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById('btnExportExcel').addEventListener('click', () => {
+      if (!latestLeaderboard || latestLeaderboard.length === 0) {
+        alert('Chưa có dữ liệu kết quả để xuất file!');
+        return;
+      }
+
+      const rows = latestLeaderboard.map((p) => {
+        const rowData = {
+          'Thứ hạng': p.rank,
+          'Họ và tên thí sinh': p.name,
+          'Tổng điểm': p.totalScore,
+          'Tổng thời gian đúng (giây)': Number((p.totalTimeMs / 1000).toFixed(3)),
+          'Tổng thời gian đúng (ms)': p.totalTimeMs
+        };
+
+        for (let i = 0; i < totalQuestionsCount; i++) {
+          const h = p.history ? p.history[i] : null;
+          if (!h || h.choice === null) {
+            rowData[`Câu ${i + 1}`] = 'Bỏ qua (0đ)';
+          } else {
+            const statusText = h.isCorrect ? 'Đúng +10đ' : 'Sai 0đ';
+            rowData[`Câu ${i + 1}`] = `${LABELS[h.choice]} - ${statusText} (${(h.timeMs / 1000).toFixed(2)}s)`;
+          }
+        }
+        return rowData;
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'KetQuaThi');
+
+      const timestamp = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(workbook, `KetQua_TracNghiem_CongNghe10_${timestamp}.xlsx`);
+    });
+  </script>
+</body>
+</html>
